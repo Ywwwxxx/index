@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Hand AI Camera</title>
+  <style>
+    body { font-family: sans-serif; display: flex; flex-direction: column; gap: 12px; align-items: center; padding: 20px; }
+    #video { border: 1px solid #ccc; border-radius: 8px; }
+    #result { white-space: pre-wrap; background: #f7f7f7; padding: 10px; border-radius: 8px; width: 320px; min-height: 80px; }
+    button { padding: 10px 16px; border: none; border-radius: 8px; background: #4f46e5; color: #fff; cursor: pointer; }
+    button:disabled { background: #aaa; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <h1>Hand AI Camera</h1>
+  <video id="video" autoplay playsinline width="224" height="224"></video>
+  <div>
+    <button id="capture">Tahmin Yap</button>
+    <button id="stream" title="Her 1 saniyede bir tahmin">Canlı Tahmin Başlat</button>
+    <button id="stop" disabled>Dur</button>
+  </div>
+  <div id="result">Sonuç burada görünecek</div>
+
+  <script>
+    const API_URL = "https://handai-1.onrender.com/predict/base64"; // Kendi API adresin
+    const video = document.getElementById("video");
+    const resultDiv = document.getElementById("result");
+    const btnCapture = document.getElementById("capture");
+    const btnStream = document.getElementById("stream");
+    const btnStop = document.getElementById("stop");
+
+    let streamHandle = null;
+
+    async function initCamera() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        video.srcObject = stream;
+      } catch (e) {
+        resultDiv.textContent = "Kamera açılamadı: " + e.message;
+      }
+    }
+
+    function frameToBase64() {
+      const canvas = document.createElement("canvas");
+      canvas.width = 224;
+      canvas.height = 224;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/jpeg").split(",")[1]; // base64 string
+    }
+
+    async function predictOnce() {
+      resultDiv.textContent = "Tahmin ediliyor...";
+      const imageBase64 = frameToBase64();
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ imageBase64 })
+        });
+        const data = await res.json();
+        resultDiv.textContent = JSON.stringify(data, null, 2);
+      } catch (e) {
+        resultDiv.textContent = "İstek hatası: " + e.message;
+      }
+    }
+
+    function startStreaming() {
+      btnStream.disabled = true;
+      btnStop.disabled = false;
+      streamHandle = setInterval(predictOnce, 1000); // her 1 saniyede bir
+    }
+
+    function stopStreaming() {
+      btnStream.disabled = false;
+      btnStop.disabled = true;
+      clearInterval(streamHandle);
+      streamHandle = null;
+    }
+
+    btnCapture.onclick = predictOnce;
+    btnStream.onclick = startStreaming;
+    btnStop.onclick = stopStreaming;
+
+    initCamera();
+  </script>
+</body>
+</html>
